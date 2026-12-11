@@ -1,0 +1,96 @@
+#ifndef __PROCESS_UTILS_HPP
+#define __PROCESS_UTILS_HPP
+
+#include <unistd.h>
+#include <sys/wait.h>
+#include <cstdlib>
+#include <utility>
+#include <string>
+#include <fstream>
+#include <vector>
+#include <thread>
+#include <filesystem>
+#include "config.hpp"
+#include "verdict.hpp"
+
+
+inline thread_local std::string exitsig;
+
+
+// Process Limits
+struct ProcessLimits {
+    rlim_t cpu;
+    rlim_t memory;
+    rlim_t file_size;
+    rlim_t no_of_file;
+    std::chrono::seconds wall_timeout;
+};
+
+// Common Process Limits
+constexpr ProcessLimits COMMON_LIMITS{
+    COMMON_CPU_LIMIT,
+    COMMON_MEMORY_LIMIT,
+    COMMON_FILE_SIZE_LIMIT,
+    COMMON_NO_OF_FILE_LIMIT,
+    COMMON_WALL_TIMEOUT_SEC
+};
+
+
+// Compile Status
+struct Compile_Status {
+    Verdict status;
+    std::string binary;
+    std::string binary_path;
+};
+
+
+
+// Helper to set limits
+inline void set_limits(const ProcessLimits& limits) {
+    struct rlimit lim{};
+
+    lim.rlim_cur = lim.rlim_max = limits.cpu;
+    setrlimit(RLIMIT_CPU, &lim);
+
+    lim.rlim_cur = lim.rlim_max = limits.memory;
+    setrlimit(RLIMIT_AS, &lim);
+
+    lim.rlim_cur = lim.rlim_max = limits.file_size;
+    setrlimit(RLIMIT_FSIZE, &lim);
+
+    lim.rlim_cur = lim.rlim_max = limits.no_of_file;
+    setrlimit(RLIMIT_NOFILE, &lim);
+
+    // Don't generate core dumps.
+    lim.rlim_cur = lim.rlim_max = 0;
+    setrlimit(RLIMIT_CORE, &lim);
+}
+
+
+//fucntion to start a new process
+Verdict new_process(
+    const char* path,
+    char *args[],
+    const int input_fd,
+    const int output_fd,
+    const int error_fd,
+    const ProcessLimits& limits = COMMON_LIMITS
+);
+
+
+
+//delete a file
+inline Verdict rm(const std::string& path) {
+    if(unlink(path.c_str())) return Verdict::FAILURE;
+    return Verdict::SUCCESS;
+}
+
+
+//file compare
+Verdict diff(const std::string& file1_path, const std::string& file2_path);
+
+
+//copy file
+Verdict copy_file(const std::string& source_file_path, const std::string& dest_dir);
+
+#endif
